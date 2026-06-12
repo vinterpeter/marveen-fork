@@ -5413,3 +5413,16 @@ main {
   .docs-layout { flex-direction: column; }
   .docs-list { flex-basis: auto; width: 100%; position: static; }
 }
+
+/* === Workspace (környezet) szűrő === */
+.ws-switcher { padding: 4px 14px 10px; }
+.ws-switcher select {
+  width: 100%; padding: 6px 8px; font-size: 12px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+}
+body.ws-active .ws-switcher select { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mem-keyword-tag[data-ws], .mem-keywords .mem-keyword-tag.ws-tag {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: var(--accent); color: var(--accent); font-weight: 600;
+}

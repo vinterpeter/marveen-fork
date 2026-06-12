@@ -13,6 +13,50 @@ function mainAgentId() {
   return window._marveen?.agentId || 'marveen'
 }
 
+// === Workspace (környezet) szűrő ===
+// Konvenció (lásd scripts/workspace-sync.py): memória keywords "ws:<név>",
+// kanban project prefix, idea source "ws:<név>". Tag nélkül = közös.
+const WORKSPACES = {
+  paynance: { label: 'Paynance', kanbanPrefixes: ['paynance'] },
+  paymentsolutions: { label: 'PaymentSolutions', kanbanPrefixes: ['paymentsolutions', 'ps-'] },
+  hobby: { label: 'Hobby', kanbanPrefixes: ['hobby'] },
+  onfejlesztes: { label: 'Önfejlesztés', kanbanPrefixes: ['gusztáv önfejlesztés', 'gusztav', 'önfejleszt'] },
+}
+let wsFilter = localStorage.getItem('ws-filter') || ''
+
+function wsOfMemory(mem) {
+  const kw = String(mem.keywords || '')
+  for (const ws of Object.keys(WORKSPACES)) if (kw.includes(`ws:${ws}`)) return ws
+  return 'common'
+}
+function wsOfKanban(card) {
+  const p = String(card.project || '').toLowerCase()
+  for (const [ws, conf] of Object.entries(WORKSPACES))
+    if (conf.kanbanPrefixes.some(pre => p.startsWith(pre))) return ws
+  return 'common'
+}
+function wsOfIdea(idea) {
+  const src = String(idea.source || '')
+  for (const ws of Object.keys(WORKSPACES)) if (src.includes(`ws:${ws}`)) return ws
+  return 'common'
+}
+function wsMatch(ws) { return !wsFilter || ws === wsFilter }
+
+document.addEventListener('DOMContentLoaded', () => {
+  const sel = document.getElementById('wsFilterSelect')
+  if (!sel) return
+  sel.value = wsFilter
+  sel.addEventListener('change', () => {
+    wsFilter = sel.value
+    localStorage.setItem('ws-filter', wsFilter)
+    document.body.classList.toggle('ws-active', !!wsFilter)
+    if (typeof renderKanban === 'function' && typeof kanbanCards !== 'undefined') renderKanban()
+    if (typeof loadMemories === 'function' && document.getElementById('memList')) loadMemories()
+    if (typeof renderIdeasStats === 'function' && typeof ideas !== 'undefined' && ideas.length !== undefined) { renderIdeasStats(); renderIdeasList() }
+  })
+  document.body.classList.toggle('ws-active', !!wsFilter)
+});
+
 (() => {
   const TOKEN_KEY = 'marveen-dashboard-token'
   const urlParams = new URLSearchParams(window.location.search)
@@ -416,6 +460,7 @@ function renderKanban() {
   const grouped = { planned: [], in_progress: [], waiting: [], done: [] }
   const assigneeFilter = kanbanAssigneeFilter.toLowerCase()
   for (const card of kanbanCards) {
+    if (!wsMatch(wsOfKanban(card))) continue
     if (kanbanProjectFilter && (card.project || '') !== kanbanProjectFilter) continue
     // Assignee filter (case-insensitive). Empty = no filter.
     if (assigneeFilter && String(card.assignee || '').trim().toLowerCase() !== assigneeFilter) continue
@@ -4311,6 +4356,7 @@ async function loadMemories() {
 
 function renderMemories(memories) {
   memList.innerHTML = ''
+  memories = memories.filter(m => wsMatch(wsOfMemory(m)))
   memEmpty.hidden = memories.length > 0
 
   for (const mem of memories) {
@@ -4328,7 +4374,7 @@ function renderMemories(memories) {
     if (mem.keywords) {
       const kws = typeof mem.keywords === 'string' ? mem.keywords.split(',').map(k => k.trim()).filter(Boolean) : mem.keywords
       if (kws.length > 0) {
-        keywordsHtml = `<div class="mem-keywords">${kws.map(k => `<span class="mem-keyword-tag">${escapeHtml(k)}</span>`).join('')}</div>`
+        keywordsHtml = `<div class="mem-keywords">${kws.map(k => `<span class="mem-keyword-tag${k.startsWith('ws:') ? ' ws-tag' : ''}">${escapeHtml(k)}</span>`).join('')}</div>`
       }
     }
 
@@ -9390,9 +9436,13 @@ async function loadIdeasPage() {
   renderIdeasList()
 }
 
+function visibleIdeas() {
+  return ideas.filter(i => wsMatch(wsOfIdea(i)))
+}
+
 function renderIdeasStats() {
   const counts = { new: 0, reviewed: 0, kanban: 0, rejected: 0 }
-  for (const i of ideas) counts[i.status] = (counts[i.status] || 0) + 1
+  for (const i of visibleIdeas()) counts[i.status] = (counts[i.status] || 0) + 1
   const el = document.getElementById('ideasStats')
   if (!el) return
   el.innerHTML = Object.entries(counts).map(([s, n]) =>
@@ -9406,9 +9456,10 @@ function renderIdeasStats() {
 function renderIdeasList() {
   const el = document.getElementById('ideasList')
   if (!el) return
-  if (!ideas.length) { el.innerHTML = '<div style="color:var(--text-muted);padding:32px;text-align:center">Nincs ötlet</div>'; return }
+  const list = visibleIdeas()
+  if (!list.length) { el.innerHTML = '<div style="color:var(--text-muted);padding:32px;text-align:center">Nincs ötlet</div>'; return }
   const byCategory = {}
-  for (const idea of ideas) {
+  for (const idea of list) {
     if (!byCategory[idea.category]) byCategory[idea.category] = []
     byCategory[idea.category].push(idea)
   }
